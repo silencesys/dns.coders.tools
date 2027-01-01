@@ -108,6 +108,9 @@ html, body {
   vertical-align: middle;
   margin-right: .5rem;
 }
+.dnsc__paragraph + .dnsc__paragraph {
+  margin-top: -4rem;
+}
 .dnsc__paragraph {
   font-family: proxima-nova-soft, sans-serif;
   font-size: 1rem;
@@ -232,6 +235,7 @@ html, body {
   margin-bottom: 2rem;
 }
 .dnsc__domain-tab {
+  overflow-wrap: anywhere;
   font-family: proxima-nova-soft, sans-serif;
   margin-bottom: 1.5rem;
   border: 1px solid var(--blue-015);

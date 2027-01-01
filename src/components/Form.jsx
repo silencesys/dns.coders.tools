@@ -1,6 +1,7 @@
 import React, { useState } from 'react'
 import { useDispatch } from 'react-redux'
 import { add } from '../store/domainSlice'
+import { normalizeIp, normalizeHostname } from '../utils/ip'
 import ErrorBar from './ErrorBar'
 
 function Form () {
@@ -13,21 +14,25 @@ function Form () {
   const onTypeChange = e => setType(e.target.value)
   const onExpectedValueChange = e => setExpectedValue(e.target.value)
 
+  // IP addresses can be only looked up via their PTR records
+  const ip = normalizeIp(name)
+  const recordType = ip ? 'PTR' : type
+
   const dispatch = useDispatch()
 
   const addDomain = (e) => {
     e.preventDefault()
-    if (name.match(/^(?!-\:)[-a-zA-Z0-9.]{2,256}\.[a-zA-Z]{2,8}$/g)) {
+    if (ip || name.match(/^(?!-\:)[-a-zA-Z0-9.]{2,256}\.[a-zA-Z]{2,8}$/g)) {
       setNameError('')
       dispatch(
         add({
-          name: name,
-          type: type,
-          expectedValue: expectedValue
+          name: ip || name,
+          type: recordType,
+          expectedValue: recordType === 'PTR' ? normalizeHostname(expectedValue) : expectedValue
         })
       )
     } else {
-      setNameError('Value must be domain name eg. example.com')
+      setNameError('Value must be domain name or IP address eg. example.com or 1.1.1.1')
     }
   }
 
@@ -47,7 +52,7 @@ function Form () {
             id="name"
             name="name"
             type="text"
-            placeholder="example.com"
+            placeholder="example.com or 1.1.1.1"
             className="dnsc__form__input"
             onChange={onNameChange}
           />
@@ -57,7 +62,7 @@ function Form () {
           <label htmlFor="target" className="dnsc__form__label">
             Target
           </label>
-          <select id="target" name="target" defaultValue="A" className="dnsc__form__input dnsc__form__select" onChange={onTypeChange}>
+          <select id="target" name="target" value={recordType} disabled={Boolean(ip)} className="dnsc__form__input dnsc__form__select" onChange={onTypeChange}>
             <option value="A">A</option>
             <option value="AAAA">AAAA</option>
             <option value="MX">MX</option>
@@ -69,6 +74,7 @@ function Form () {
             <option value="SRV">SRV</option>
             <option value="CAA">CAA</option>
             <option value="NS">NS</option>
+            <option value="PTR">PTR</option>
           </select>
         </div>
         <div className="dnsc__form__input-group">

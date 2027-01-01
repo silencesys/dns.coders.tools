@@ -8,30 +8,50 @@ import { RefreshIcon, BadgeCheckIcon, XCircleIcon, ExternalLinkIcon } from '@her
 import { useDispatch } from 'react-redux'
 import { update, remove } from '../store/domainSlice'
 
+// Utils
+import { normalizeIp, toReverseName, normalizeHostname } from '../utils/ip'
+
 // Components
 import ErrorBar from './ErrorBar'
+
+// Numeric code of PTR records in DNS responses
+const PTR_RECORD = 12
 
 function DomainTab (props) {
   const dispatch = useDispatch()
   const [updated, setUpdated] = useState(false)
   const [errorMessage, setErrorMessage] = useState({})
+  const ip = normalizeIp(props.name)
   let updateInterval = 0
   let timeout = 0
 
   const checkDns = async () => {
     clearTimeout(timeout)
-    const url = `https://cloudflare-dns.com/dns-query?name=${props.name}&type=${props.type}`
+    const queryName = ip ? toReverseName(ip) : props.name
+    const url = `https://cloudflare-dns.com/dns-query?name=${queryName}&type=${props.type}`
     try {
       const response = await axios.get(url, {
         headers: {
           accept: 'application/dns-json'
         }
       })
+      // Anything else than NOERROR (0) and NXDOMAIN (3) is a failed lookup, not
+      // a missing PTR record
+      if (props.type === 'PTR' && ![0, 3].includes(response.data.Status)) {
+        throw new Error(`DNS lookup failed with status ${response.data.Status}`)
+      }
       setUpdated(true)
       timeout = setTimeout(() => {
         setUpdated(false)
       }, 3000)
       setErrorMessage({})
+      if (props.type === 'PTR') {
+        // Skip CNAMEs of delegated reverse zones and never fall back to
+        // Authority, its SOA record would look like a domain of the IP
+        return (response.data.Answer || [])
+          .filter(answer => answer.type === PTR_RECORD)
+          .map(answer => ({ ...answer, data: normalizeHostname(answer.data) }))
+      }
       return response.data.Answer || response.data.Authority
     } catch (error) {
       // @TODO: add proper error handling
@@ -86,7 +106,9 @@ function DomainTab (props) {
       values.push(<li key="expected">{valuesAreEqual()} {props.expectedValue}</li>)
     }
 
-    if (props.cloudflare && !props.cloudflare?.includes(props.expectedValue)) {
+    if (props.type === 'PTR' && props.cloudflare?.length === 0) {
+      values.push(<li key="current">No PTR record found</li>)
+    } else if (props.cloudflare && !props.cloudflare?.includes(props.expectedValue)) {
       values.push(<li key="current">{props.cloudflare?.join(', ')}</li>)
     }
 
@@ -133,7 +155,7 @@ function DomainTab (props) {
     <div className="dnsc__domain-tab">
       <h2 className="dnsc__domain-tab__title">
         {props.name}
-        <a className="dnsc__domain-tab__external-link" href={`http://${props.name}`} rel="noopener noreferrer nofollow" target="_blank" aria-label="Open domain in new window">
+        <a className="dnsc__domain-tab__external-link" href={`http://${ip?.includes(':') ? `[${ip}]` : props.name}`} rel="noopener noreferrer nofollow" target="_blank" aria-label="Open domain in new window">
           <ExternalLinkIcon />
         </a>
       </h2>

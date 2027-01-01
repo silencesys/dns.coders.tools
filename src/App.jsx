@@ -29,6 +29,9 @@ function App() {
         <p className="dnsc__paragraph">
           This website uses Cloudflare's DNS API to check whether your DNS records were updated. This means that the status displayed here may not represent current state of DNS propagation with your DNS server.
         </p>
+        <p className="dnsc__paragraph">
+          When you enter an IP address, its reverse DNS (PTR) records are checked. These are set by the owner of the IP address, so they may not list every domain hosted there.
+        </p>
       </main>
       <Footer />
     </React.Fragment>
