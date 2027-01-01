@@ -1,8 +1,5 @@
 import React from 'react'
 
-// Icons
-import { SupportIcon } from '@heroicons/react/solid'
-
 function Footer () {
   return (
     <footer className="dnsc__footer">
