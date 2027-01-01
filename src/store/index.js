@@ -1,10 +1,10 @@
-import { createStore } from "redux"
+import { configureStore } from "@reduxjs/toolkit"
 import rootReducers from "./reducers"
 
 // convert object to string and store in localStorage
-function saveToLocalStorage(state) {
+function saveToLocalStorage({ domains }) {
   try {
-    const serialisedState = JSON.stringify(state)
+    const serialisedState = JSON.stringify({ domains })
     localStorage.setItem("persistantState", serialisedState)
   } catch (e) {
     console.warn(e)
@@ -26,7 +26,10 @@ function loadFromLocalStorage() {
 
 // create our store from our rootReducers and use loadFromLocalStorage
 // to overwrite any values that we already have saved
-const store = createStore(rootReducers, loadFromLocalStorage())
+const store = configureStore({
+  reducer: rootReducers,
+  preloadedState: loadFromLocalStorage()
+})
 
 // listen for store changes and use saveToLocalStorage to
 // save them to localStorage

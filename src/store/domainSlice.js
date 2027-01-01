@@ -1,5 +1,11 @@
 import { createSlice } from '@reduxjs/toolkit';
 
+// Domains are identified by their name and record type
+export const domainKey = ({ name, type }) => `${name}-${type}`
+
+const findDomain = (state, payload) =>
+  state.domains.findIndex(domain => domainKey(domain) === domainKey(payload))
+
 export const domainSlice = createSlice({
   name: 'domain',
   initialState: {
@@ -11,7 +17,7 @@ export const domainSlice = createSlice({
       // doesn't actually mutate the state because it uses the Immer library,
       // which detects changes to a "draft state" and produces a brand new
       // immutable state based off those changes
-      const index = state.domains.findIndex(domain => domain.name === payload.name && domain.type === payload.type)
+      const index = findDomain(state, payload)
       if (index > -1) {
         state.domains[index] = payload
       } else {
@@ -19,25 +25,19 @@ export const domainSlice = createSlice({
       }
     },
     update: (state, { payload }) => {
-      const index = state.domains.findIndex(domain => domain.name === payload.name && domain.type === payload.type)
+      const index = findDomain(state, payload)
       if (index > -1) {
         state.domains[index].cloudflare = payload.cloudflare
       }
     },
+    // Removes all domains in the given list
     remove: (state, { payload }) => {
-      const index = state.domains.findIndex(domain => domain.name === payload.name && domain.type === payload.type)
-      if (index > -1) {
-        state.domains.splice(index, 1)
-      }
+      const removed = payload.map(domainKey)
+      state.domains = state.domains.filter(domain => !removed.includes(domainKey(domain)))
     }
   },
 });
 
 export const { add, remove, update } = domainSlice.actions;
-
-// The function below is called a selector and allows us to select a value from
-// the state. Selectors can also be defined inline where they're used instead of
-// in the slice file. For example: `useSelector((state) => state.counter.value)`
-export const domains = state => state.domains;
 
 export default domainSlice.reducer;

@@ -1,156 +1,84 @@
-import React, { useEffect, useState } from 'react'
-import axios from 'axios'
+import React, { useEffect } from 'react'
 
 // Icons
-import { RefreshIcon, BadgeCheckIcon, XCircleIcon, ExternalLinkIcon } from '@heroicons/react/solid'
+import { ArrowPathIcon, CheckBadgeIcon, XCircleIcon, ArrowTopRightOnSquareIcon } from '@heroicons/react/20/solid'
 
 // Store
-import { useDispatch } from 'react-redux'
-import { update, remove } from '../store/domainSlice'
+import { useDispatch, useSelector } from 'react-redux'
+import { domainKey } from '../store/domainSlice'
+import { checkDomain } from '../store/checkSlice'
 
 // Components
+import Checkbox from './Checkbox'
 import ErrorBar from './ErrorBar'
 
-function DomainTab (props) {
+const CHECK_INTERVAL = 300000 // 5 min
+
+function DomainTab ({ domain, selected, onSelect, onRemove }) {
+  const { name, type, expectedValue, cloudflare } = domain
   const dispatch = useDispatch()
-  const [updated, setUpdated] = useState(false)
-  const [errorMessage, setErrorMessage] = useState({})
-  let updateInterval = 0
-  let timeout = 0
+  const check = useSelector(state => state.checks[domainKey(domain)]) || {}
 
-  const checkDns = async () => {
-    clearTimeout(timeout)
-    const url = `https://cloudflare-dns.com/dns-query?name=${props.name}&type=${props.type}`
-    try {
-      const response = await axios.get(url, {
-        headers: {
-          accept: 'application/dns-json'
-        }
-      })
-      setUpdated(true)
-      timeout = setTimeout(() => {
-        setUpdated(false)
-      }, 3000)
-      setErrorMessage({})
-      return response.data.Answer || response.data.Authority
-    } catch (error) {
-      // @TODO: add proper error handling
-      setErrorMessage({
-        message: 'Something went wrong'
-      })
-    }
-  }
+  const matches = Boolean(cloudflare?.includes(expectedValue))
+  const waiting = Boolean(expectedValue) && !matches
 
-  const updateStoredDns = async () => {
-    try {
-      const records = await checkDns()
-      const mapedRecords = records.map(answer => answer.data)
-      clearInterval(updateInterval)
+  // Keep checking until the expected value shows up
+  useEffect(() => {
+    if (!waiting) return
 
-      if (!mapedRecords.includes(props.expectedValue)) {
-        updateInterval = setInterval(async () => {
-          console.log(`DEBUG: Checking for ${props.name} s`)
-          updateStoredDns()
-        }, 300000) // 5 min
-      }
+    const interval = setInterval(() => {
+      dispatch(checkDomain({ name, type }))
+    }, CHECK_INTERVAL)
 
-      dispatch(update({ ...props, cloudflare: mapedRecords }))
-    } catch (error) {
-      // @TODO: add proper error handling
-      setErrorMessage({
-        message: 'Something went wrong'
-      })
-    }
-  }
-
-  const showErrorMessage = () => {
-    if (errorMessage.message) {
-      return (
-        <ErrorBar {...errorMessage} />
-      )
-    }
-  }
-
-  const removeDomain = (e) => {
-    e.preventDefault()
-    const confirmed = confirm(`Are you sure you want to delete domain ${props.name} from the list? This action can not be undone.`)
-    if (confirmed) {
-      dispatch(remove(props))
-    }
-  }
+    return () => clearInterval(interval)
+  }, [waiting, name, type])
 
   const renderValues = () => {
     const values = []
 
-    if (props.expectedValue) {
-      values.push(<li key="expected">{valuesAreEqual()} {props.expectedValue}</li>)
+    if (expectedValue) {
+      values.push(
+        <li key="expected">
+          {matches
+            ? <span className="dnsc__updated"><CheckBadgeIcon /></span>
+            : <span className="dnsc__not-updated"><XCircleIcon /></span>
+          } {expectedValue}
+        </li>
+      )
     }
 
-    if (props.cloudflare && !props.cloudflare?.includes(props.expectedValue)) {
-      values.push(<li key="current">{props.cloudflare?.join(', ')}</li>)
+    if (cloudflare?.length === 0) {
+      values.push(<li key="current">No {type} record found</li>)
+    } else if (cloudflare && !matches) {
+      values.push(<li key="current">{cloudflare.join(', ')}</li>)
     }
 
     return values
   }
 
-  const valuesAreEqual = () => {
-    if (props.cloudflare?.includes(props.expectedValue)) {
-      return (<span className="dnsc__updated"><BadgeCheckIcon /></span>)
-    } else {
-      return (<span className="dnsc__not-updated"><XCircleIcon /></span>)
-    }
-  }
-
-  const showUpdatedInfo = () => {
-    if (updated) {
-      return (<span className="dnsc__status-update">Updated!</span>)
-    }
-  }
-
-  useEffect(async () => {
-    if (props.expectedValue) {
-      if (!props.cloudflare?.includes(props.expectedValue)) {
-        updateInterval = setInterval(async () => {
-          console.log(`DEBUG: Checking for ${props.name}`)
-          updateStoredDns()
-        }, 300000) // 5 min
-      }
-    } else {
-      clearInterval(updateInterval)
-    }
-
-    if (props.cloudflare === undefined || props.cloudflare.length === 0) {
-      updateStoredDns()
-    }
-
-    return function cleanup () {
-      clearInterval(updateInterval)
-      clearTimeout(timeout)
-    }
-  }, [])
-
   return (
-    <div className="dnsc__domain-tab">
+    <div className={`dnsc__domain-tab ${selected ? 'dnsc__domain-tab--selected' : ''}`}>
       <h2 className="dnsc__domain-tab__title">
-        {props.name}
-        <a className="dnsc__domain-tab__external-link" href={`http://${props.name}`} rel="noopener noreferrer nofollow" target="_blank" aria-label="Open domain in new window">
-          <ExternalLinkIcon />
+        <Checkbox checked={selected} onChange={onSelect} aria-label={`Select ${name} (${type})`} />
+        <span className="dnsc__domain-tab__name">{name}</span>
+        <a className="dnsc__domain-tab__external-link" href={`http://${name.includes(':') ? `[${name}]` : name}`} rel="noopener noreferrer nofollow" target="_blank" aria-label="Open domain in new window">
+          <ArrowTopRightOnSquareIcon />
         </a>
       </h2>
       <span className="dnsc__domain-tab__record">
         <strong>Record type: </strong>
-        {props.type}
+        {type}
       </span>
       <ul className="dnsc__domain-tab__value-list">
         {renderValues()}
       </ul>
-      {showErrorMessage()}
-      <button className="dnsc__button dnsc__button__primary" onClick={updateStoredDns}>
-        <RefreshIcon />
+      {check.error && <ErrorBar message={check.error} />}
+      <button type="button" className="dnsc__button dnsc__button__primary" onClick={() => dispatch(checkDomain({ name, type }))}>
+        <ArrowPathIcon className={check.pending ? 'dnsc__icon--spinning' : ''} />
         update
       </button>
-      <button className="dnsc__button__danger" onClick={removeDomain}>remove</button>
-      {showUpdatedInfo()}
+      <button type="button" className="dnsc__button__danger" onClick={onRemove}>remove</button>
+      {check.updatedAt && <span key={check.updatedAt} className="dnsc__status-update">Updated!</span>}
     </div>
   )
 }
